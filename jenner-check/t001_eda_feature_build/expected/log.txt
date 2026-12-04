@@ -1,0 +1,570 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /* small mock tables with the column shapes 02_EDA_Data.sas reads
+4             (stand-ins for the CSVs imported by 01_Import_Data.txt) */
+5          data work.cust;
+6            input cust_id $ alert_key risk_rank occupation_code total_asset AGE;
+7            datalines;
+15         ;
+16         run;
+NOTE: DATA WORK.CUST
+
+NOTE: Processing inline DATALINES (7 lines)
+
+NOTE: The data set WORK.CUST has 7 observations and 6 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+17         data work.target;
+18           input alert_key sar_flag;
+19           datalines;
+25         ;
+26         run;
+NOTE: DATA WORK.TARGET
+
+NOTE: Processing inline DATALINES (5 lines)
+
+NOTE: The data set WORK.TARGET has 5 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+27         data work.alert_date;
+28           input alert_key date;
+29           datalines;
+35         ;
+36         run;
+NOTE: DATA WORK.ALERT_DATE
+
+NOTE: Processing inline DATALINES (5 lines)
+
+NOTE: The data set WORK.ALERT_DATE has 5 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+37         data work.valid_alert;
+38           input alert_key date;
+39           datalines;
+42         ;
+43         run;
+NOTE: DATA WORK.VALID_ALERT
+
+NOTE: Processing inline DATALINES (2 lines)
+
+NOTE: The data set WORK.VALID_ALERT has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+44         data work.ccba;
+45           input cust_id $ byymm lupay cycam usgam clamt csamt inamt cucsm cucah;
+46           datalines;
+52         ;
+53         run;
+NOTE: DATA WORK.CCBA
+
+NOTE: Processing inline DATALINES (5 lines)
+
+NOTE: The data set WORK.CCBA has 5 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+54         data work.cdtx;
+55           input cust_id $ date amt country cur_type;
+56           datalines;
+65         ;
+66         run;
+NOTE: DATA WORK.CDTX
+
+NOTE: Processing inline DATALINES (8 lines)
+
+NOTE: The data set WORK.CDTX has 8 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+67         data work.dp;
+68           input cust_id $ tx_date tx_amt exchg_rate debit_credit $ tx_type info_asset_code fiscTxId $ cross_bank ATM;
+69           datalines;
+80         ;
+81         run;
+NOTE: DATA WORK.DP
+
+NOTE: Processing inline DATALINES (10 lines)
+
+NOTE: The data set WORK.DP has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+82         data work.remi;
+83           input cust_id $ trans_date trade_amount_usd;
+84           datalines;
+89         ;
+90         run;
+NOTE: DATA WORK.REMI
+
+NOTE: Processing inline DATALINES (4 lines)
+
+NOTE: The data set WORK.REMI has 4 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+91
+92         /* ====================
+93         Result:
+94         	1. Basical :
+95         	2. Extension :
+96         	3. ALL : Merge_All_Data
+97         ==================== */
+98
+99
+100        /* ==================== Basical ==================== */
+101        proc sql;/*obs=25751*/
+102        create table work.Train_alert_data as
+103        select cust.cust_id, cust.alert_key
+104        	 , cust.risk_rank, cust.occupation_code, cust.total_asset, cust.AGE
+105        	 , target.sar_flag
+106        	 , case when missing(target.alert_key)=0 then alert_date.date else valid_alert.date end as alert_date
+107          from work.cust
+108          left join work.target 	  on target.alert_key = cust.alert_key
+109          left join work.alert_date  on target.alert_key = alert_date.alert_key
+110          left join work.valid_alert  on cust.alert_key = valid_alert.alert_key
+111        ;
+112        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.TRAIN_ALERT_DATA created, with 7 rows and 8 columns.
+NOTE: PROC SQL statement used.
+113
+114        proc sort data=work.ccba;by cust_id descending byymm ;run;
+NOTE: PROC SORT data=WORK.CCBA
+
+NOTE: There were 5 observations read from the data set WORK.CCBA.
+NOTE: The data set WORK.CCBA has 5 observations and 10 variables.
+NOTE: PROC SORT statement used.
+115        data work.ccba;
+116        set work.ccba;
+117        by cust_id;
+118        last_byymm = lag(byymm)-1;
+119        if first.cust_id then last_byymm=394;
+120        run;
+NOTE: DATA WORK.CCBA
+
+NOTE: Missing values were generated as a result of performing an operation on missing values.
+      Each place is given by: (Number of times) at (Line):(Column).
+      1 at 118:24
+
+NOTE: There were 5 observations read from the data set WORK.CCBA.
+NOTE: The data set WORK.CCBA has 5 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+121        proc sort data=work.ccba;by cust_id byymm;run;
+NOTE: PROC SORT data=WORK.CCBA
+
+NOTE: There were 5 observations read from the data set WORK.CCBA.
+NOTE: The data set WORK.CCBA has 5 observations and 11 variables.
+NOTE: PROC SORT statement used.
+122
+123        proc sql;
+124        create table ccba_tmp as
+125        select distinct target.sar_flag, target.alert_key, target.alert_date, target.cust_id
+126        	 , ccba.lupay, ccba.byymm, ccba.cycam, ccba.usgam, ccba.clamt, ccba.csamt, ccba.inamt, ccba.cucsm, ccba.cucah
+127          from work.Train_alert_data target
+128          join work.ccba 	on target.cust_id = ccba.cust_id and target.alert_date between byymm and last_byymm
+129         group by target.sar_flag, target.alert_key, target.cust_id
+130        ;
+131        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.CCBA_TMP created, with 5 rows and 13 columns.
+NOTE: PROC SQL statement used.
+132
+133
+134        proc sql;
+135        /*obs=745184*/
+136        create table cdtx_tmp as
+137        select distinct target.sar_flag, target.alert_key, target.cust_id
+138        	 , sum(cdtx.amt) as total_amt
+139        	 , count(distinct cdtx.country) as country_cnt
+140        	 , count(distinct cdtx.cur_type) as cur_type_cnt
+141          from work.Train_alert_data target
+142          join work.cdtx 	on target.cust_id = cdtx.cust_id and cdtx.date <= target.alert_date
+143         group by target.sar_flag, target.alert_key, target.cust_id
+144        ;
+145        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.CDTX_TMP created, with 7 rows and 6 columns.
+NOTE: PROC SQL statement used.
+146
+147        %macro loop_txn_type();
+148        	%global asset_type TxID_type;
+149        	proc sql;
+150        	select distinct info_asset_code /*, count(1) as cnt*/
+151        	into :asset_type separated by ','
+152        	from work.dp
+153        	;
+154        	select distinct fiscTxId /*, count(1) as cnt*/
+155        	into :TxID_type separated by ','
+156        	from work.dp
+157        	;
+158        	quit;
+159        	%put &=asset_type &=TxID_type;
+160
+161
+162        	proc sql;
+163        	/*obs=1801664*/
+164        	create table dp_tmp as
+165        	select distinct target.sar_flag, target.alert_key, target.cust_id
+166        		 , sum(dp.tx_amt*dp.exchg_rate) as total_txn_amt
+167        		 , sum(case when dp.debit_credit='CR' then dp.tx_amt*dp.exchg_rate end) as total_cr_amt
+168        		 , sum(case when dp.debit_credit='DB' then dp.tx_amt*dp.exchg_rate end) as total_dr_amt
+169        		 , sum(case when dp.tx_type = 1 and dp.info_asset_code = 12 then 1 else 0 end) as onboarding_txn_cnt
+170        		 , sum(case when dp.debit_credit='CR' and dp.tx_type = 1 and dp.info_asset_code = 12 then 1 else 0 end) as onboarding_cr_cnt
+171        		 , sum(case when dp.debit_credit='DB' and dp.tx_type = 1 and dp.info_asset_code = 12 then 1 else 0 end) as onboarding_dr_cnt
+172        		 , sum(dp.cross_bank) as cross_txn_cnt
+173        		 , sum(case when dp.debit_credit='CR' and dp.cross_bank=1 then 1 else 0 end) as cross_cr_cnt
+174        		 , sum(case when dp.debit_credit='DB' and dp.cross_bank=1 then 1 else 0 end) as cross_dr_cnt
+175        		 , sum(dp.ATM) as ATM_txn_cnt
+176        		 , sum(case when dp.debit_credit='CR' and dp.ATM=1 then 1 else 0 end) as ATM_cr_cnt
+177        		 , sum(case when dp.debit_credit='DB' and dp.ATM=1 then 1 else 0 end) as ATM_dr_cnt
+178        		 /*20221031 Added Start*/
+179        		 , sum(case when dp.debit_credit='CR' and dp.cross_bank=1 then dp.tx_amt*dp.exchg_rate end) as cross_cr_amt
+180        		 , sum(case when dp.debit_credit='DB' and dp.cross_bank=1 then dp.tx_amt*dp.exchg_rate end) as cross_dr_amt
+181        		 , sum(case when dp.debit_credit='CR' and dp.ATM=1 then dp.tx_amt*dp.exchg_rate end) as ATM_cr_amt
+182        		 , sum(case when dp.debit_credit='DB' and dp.ATM=1 then dp.tx_amt*dp.exchg_rate end) as ATM_dr_amt
+183        		 /*20221031 Added End*/
+184        		 /*20221101 Added Start*/
+185        		 , sum(case when dp.cross_bank=1 then dp.tx_amt*dp.exchg_rate end) as cross_txn_amt
+186        		 , sum(case when dp.ATM=1 then dp.tx_amt*dp.exchg_rate end) as ATM_txn_amt
+187        		 /*20221101 Added End*/
+188        		 /*20221113 Added Start*/
+189        		 , sum(case when dp.tx_type = 1 and dp.info_asset_code = 12 then dp.tx_amt*dp.exchg_rate end) as onboarding_txn_amt
+190        		 , sum(case when dp.debit_credit='CR' and dp.tx_type = 1 and dp.info_asset_code = 12 then dp.tx_amt*dp.exchg_rate end) as onboarding_cr_amt
+191        		 , sum(case when dp.debit_credit='DB' and dp.tx_type = 1 and dp.info_asset_code = 12 then dp.tx_amt*dp.exchg_rate end) as onboarding_dr_amt
+192        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&asset_type.), %quote(,)))+1);
+193        			 %let the_asset = %scan(%quote(&asset_type.), &i, %quote(,));
+194        			 , sum(case when dp.info_asset_code = &the_asset. then 1 else 0 end) as asset_txn_cnt&the_asset.
+195        			 , sum(case when dp.debit_credit='CR' and dp.info_asset_code = &the_asset. then 1 else 0 end) as asset_cr_cnt&the_asset.
+196        			 , sum(case when dp.debit_credit='DB' and dp.info_asset_code = &the_asset. then 1 else 0 end) as asset_dr_cnt&the_asset.
+197        			 , sum(case when dp.info_asset_code = &the_asset. then dp.tx_amt*dp.exchg_rate end) as asset_txn_amt&the_asset.
+198        			 , sum(case when dp.debit_credit='CR' and dp.info_asset_code = &the_asset. then dp.tx_amt*dp.exchg_rate end) as asset_cr_amt&the_asset.
+199        			 , sum(case when dp.debit_credit='DB' and dp.info_asset_code = &the_asset. then dp.tx_amt*dp.exchg_rate end) as asset_dr_amt&the_asset.
+200        		 %end;
+201        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&TxID_type.), %quote(,)))+1);
+202        			 %let the_TxID = %scan(%quote(&TxID_type.), &i, %quote(,));
+203        			 , sum(case when dp.fiscTxId = "&the_TxID." then 1 else 0 end) as TxID_txn_cnt&the_TxID.
+204        			 , sum(case when dp.debit_credit='CR' and dp.fiscTxId = "&the_TxID." then 1 else 0 end) as TxID_cr_cnt&the_TxID.
+205        			 , sum(case when dp.debit_credit='DB' and dp.fiscTxId = "&the_TxID." then 1 else 0 end) as TxID_dr_cnt&the_TxID.
+206        			 , sum(case when dp.fiscTxId = "&the_TxID." then dp.tx_amt*dp.exchg_rate end) as TxID_txn_amt&the_TxID.
+207        			 , sum(case when dp.debit_credit='CR' and dp.fiscTxId = "&the_TxID." then dp.tx_amt*dp.exchg_rate end) as TxID_cr_amt&the_TxID.
+208        			 , sum(case when dp.debit_credit='DB' and dp.fiscTxId = "&the_TxID." then dp.tx_amt*dp.exchg_rate end) as TxID_dr_amt&the_TxID.
+209        		 %end;
+210        		 /*20221113 Added End*/
+211        	  from work.Train_alert_data target
+212        	  join work.dp 	on target.cust_id = dp.cust_id and dp.tx_date <= target.alert_date
+213        	 group by target.sar_flag, target.alert_key, target.cust_id
+214        	;
+215        	quit;
+216        %mend;
+217        %loop_txn_type;
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+ASSET_TYPE=12,13 TXID_TYPE=F1,F2
+NOTE: PROC SQL 
+
+NOTE: Table WORK.DP_TMP created, with 7 rows and 48 columns.
+NOTE: PROC SQL statement used.
+218
+219        proc sql;
+220        create table remi_tmp as
+221        select distinct target.sar_flag, target.alert_key, target.cust_id, sum(trade_amount_usd) as total_trade_amt
+222          from work.Train_alert_data target
+223          join work.remi 	on target.cust_id = remi.cust_id and remi.trans_date <= target.alert_date
+224         group by target.sar_flag, target.alert_key, target.cust_id
+225        ;
+226        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.REMI_TMP created, with 5 rows and 4 columns.
+NOTE: PROC SQL statement used.
+227
+228
+229        /* ==================== Extension ==================== */
+230        /*客戶過往申報 SAR 紀錄*/
+231        proc sql;
+232        create table work.before_alert_sar_tmp as
+233        select distinct train.cust_id, train.alert_key , train.sar_flag, train.alert_date
+234        	 , cust.alert_key as other_alt_key
+235        	 , target.sar_flag as other_alt_sar
+236        	 , case when missing(target.alert_key)=0 then alert_date.date else valid_alert.date end as other_alt_date
+237          from work.Train_alert_data train
+238          left join work.cust 		  on train.cust_id = cust.cust_id and train.alert_key <> cust.alert_key
+239          left join work.target 	  on cust.alert_key = target.alert_key
+240          left join work.alert_date   on cust.alert_key = alert_date.alert_key
+241          left join work.valid_alert  on cust.alert_key = valid_alert.alert_key
+242        where alert_date.date <= train.alert_date or valid_alert.date <= train.alert_date
+243        ;
+244
+245        create table work.before_alert_sar as
+246        select distinct cust_id, alert_key
+247        	 , sum(case when missing(other_alt_key)=0 then 1 else 0 end) as before_alt_times
+248        	 , sum(other_alt_sar) as before_sar_times
+249        	 , min(alert_date - other_alt_date) as min_last_alt_dt_diff
+250        from work.before_alert_sar_tmp
+251        group by cust_id, alert_key
+252        ;
+253        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.BEFORE_ALERT_SAR_TMP created, with 7 rows and 7 columns.
+NOTE: Table WORK.BEFORE_ALERT_SAR created, with 7 rows and 5 columns.
+NOTE: PROC SQL statement used.
+254
+255
+256        /*客戶整年度交易資料*/
+257        %macro loop_avg_txn();
+258        	%put Exist asset_type : %symexist(asset_type);
+259        	%put Exist TxID_type : %symexist(TxID_type);
+260
+261        	proc sql;
+262        	%if not %symexist(asset_type) %then %do;
+263        	select distinct info_asset_code /*, count(1) as cnt*/
+264        	into :asset_type separated by ','
+265        	from work.dp
+266        	;
+267        	%end;
+268        	%if not %symexist(TxID_type) %then %do;
+269        	select distinct fiscTxId /*, count(1) as cnt*/
+270        	into :TxID_type separated by ','
+271        	from work.dp
+272        	;
+273        	%end;
+274        	quit;
+275        	%put &=asset_type &=TxID_type;
+276
+277        	proc sql;
+278        	create table work.cust_txn_profile_tmp1 as
+279        	select distinct target.cust_id, dp.tx_date
+280        		 , sum(tx_amt*dp.exchg_rate) as total_amt
+281        		 , sum(case when dp.debit_credit='CR' then dp.tx_amt*dp.exchg_rate end) as total_cr_amt
+282        		 , sum(case when dp.debit_credit='DB' then dp.tx_amt*dp.exchg_rate end) as total_dr_amt
+283        		 , sum(case when dp.cross_bank=1 then dp.tx_amt*dp.exchg_rate end) as cross_txn_amt
+284        		 , sum(case when dp.debit_credit='CR' and dp.cross_bank=1 then dp.tx_amt*dp.exchg_rate end) as cross_cr_amt
+285        		 , sum(case when dp.debit_credit='DB' and dp.cross_bank=1 then dp.tx_amt*dp.exchg_rate end) as cross_dr_amt
+286        		 , sum(case when dp.ATM=1 then dp.tx_amt*dp.exchg_rate end) as ATM_txn_amt
+287        		 , sum(case when dp.debit_credit='CR' and dp.ATM=1 then dp.tx_amt*dp.exchg_rate end) as ATM_cr_amt
+288        		 , sum(case when dp.debit_credit='DB' and dp.ATM=1 then dp.tx_amt*dp.exchg_rate end) as ATM_dr_amt
+289        		 , sum(case when dp.tx_type = 1 and dp.info_asset_code = 12 then dp.tx_amt*dp.exchg_rate end) as onboarding_txn_amt
+290        		 , sum(case when dp.debit_credit='CR' and dp.tx_type = 1 and dp.info_asset_code = 12 then dp.tx_amt*dp.exchg_rate end) as onboarding_cr_amt
+291        		 , sum(case when dp.debit_credit='DB' and dp.tx_type = 1 and dp.info_asset_code = 12 then dp.tx_amt*dp.exchg_rate end) as onboarding_dr_amt
+292        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&asset_type.), %quote(,)))+1);
+293        		 	%let the_asset = %scan(%quote(&asset_type.), &i, %quote(,));
+294        			 , sum(case when dp.info_asset_code = &the_asset. then dp.tx_amt*dp.exchg_rate end) as asset_txn_amt&the_asset.
+295        			 , sum(case when dp.debit_credit='CR' and dp.info_asset_code = &the_asset. then dp.tx_amt*dp.exchg_rate end) as asset_cr_amt&the_asset.
+296        			 , sum(case when dp.debit_credit='DB' and dp.info_asset_code = &the_asset. then dp.tx_amt*dp.exchg_rate end) as asset_dr_amt&the_asset.
+297        		 %end;
+298        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&TxID_type.), %quote(,)))+1);
+299        		 	%let the_TxID = %scan(%quote(&TxID_type.), &i, %quote(,));
+300        			 , sum(case when dp.fiscTxId = "&the_TxID." then dp.tx_amt*dp.exchg_rate end) as TxID_txn_amt&the_TxID.
+301        			 , sum(case when dp.debit_credit='CR' and dp.fiscTxId = "&the_TxID." then dp.tx_amt*dp.exchg_rate end) as TxID_cr_amt&the_TxID.
+302        			 , sum(case when dp.debit_credit='DB' and dp.fiscTxId = "&the_TxID." then dp.tx_amt*dp.exchg_rate end) as TxID_dr_amt&the_TxID.
+303        		 %end;
+304        	  from work.Train_alert_data target
+305        	  join work.dp 	on target.cust_id = dp.cust_id and dp.tx_date <= target.alert_date
+306        	 group by target.cust_id, dp.tx_date
+307        	;
+308
+309        	create table work.cust_txn_profile as
+310        	select distinct target.cust_id
+311        		 , avg(total_amt) as avg_total_amt
+312        		 , avg(total_cr_amt) as avg_total_cr_amt
+313        		 , avg(total_dr_amt) as avg_total_dr_amt
+314        		 , avg(cross_txn_amt) as avg_cross_amt
+315        		 , avg(cross_cr_amt) as avg_cross_cr_amt
+316        		 , avg(cross_dr_amt) as avg_cross_dr_amt
+317        		 , avg(ATM_txn_amt) as avg_ATM_amt
+318        		 , avg(ATM_cr_amt) as avg_ATM_cr_amt
+319        		 , avg(ATM_dr_amt) as avg_ATM_dr_amt
+320        		 , avg(onboarding_txn_amt) as avg_onboarding_amt
+321        		 , avg(onboarding_cr_amt) as avg_onboarding_cr_amt
+322        		 , avg(onboarding_dr_amt) as avg_onboarding_dr_amt
+323        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&asset_type.), %quote(,)))+1);
+324        		 	%let the_asset = %scan(%quote(&asset_type.), &i, %quote(,));
+325        		 	, avg(asset_txn_amt&the_asset.) as avg_asset_amt&the_asset.
+326        		 	, avg(asset_cr_amt&the_asset.) as avg_asset_cr_amt&the_asset.
+327        		 	, avg(asset_dr_amt&the_asset.) as avg_asset_dr_amt&the_asset.
+328        		 %end;
+329        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&TxID_type.), %quote(,)))+1);
+330        		 	%let the_TxID = %scan(%quote(&TxID_type.), &i, %quote(,));
+331        			 , avg(TxID_txn_amt&the_TxID.) as avg_TxID_amt&the_TxID.
+332        			 , avg(TxID_cr_amt&the_TxID.) as avg_TxID_cr_amt&the_TxID.
+333        			 , avg(TxID_dr_amt&the_TxID.) as avg_TxID_dr_amt&the_TxID.
+334        		 %end;
+335
+336        		 , std(total_amt) as std_total_amt
+337        		 , std(total_cr_amt) as std_total_cr_amt
+338        		 , std(total_dr_amt) as std_total_dr_amt
+339        		 , std(cross_txn_amt) as std_cross_amt
+340        		 , std(cross_cr_amt) as std_cross_cr_amt
+341        		 , std(cross_dr_amt) as std_cross_dr_amt
+342        		 , std(ATM_txn_amt) as std_ATM_amt
+343        		 , std(ATM_cr_amt) as std_ATM_cr_amt
+344        		 , std(ATM_dr_amt) as std_ATM_dr_amt
+345        		 , std(onboarding_txn_amt) as std_onboarding_amt
+346        		 , std(onboarding_cr_amt) as std_onboarding_cr_amt
+347        		 , std(onboarding_dr_amt) as std_onboarding_dr_amt
+348        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&asset_type.), %quote(,)))+1);
+349        		 	%let the_asset = %scan(%quote(&asset_type.), &i, %quote(,));
+350        		 	, std(asset_txn_amt&the_asset.) as std_asset_amt&the_asset.
+351        		 	, std(asset_cr_amt&the_asset.) as std_asset_cr_amt&the_asset.
+352        		 	, std(asset_dr_amt&the_asset.) as std_asset_dr_amt&the_asset.
+353        		 %end;
+354        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&TxID_type.), %quote(,)))+1);
+355        		 	%let the_TxID = %scan(%quote(&TxID_type.), &i, %quote(,));
+356        			 , std(TxID_txn_amt&the_TxID.) as std_TxID_amt&the_TxID.
+357        			 , std(TxID_cr_amt&the_TxID.) as std_TxID_cr_amt&the_TxID.
+358        			 , std(TxID_dr_amt&the_TxID.) as std_TxID_dr_amt&the_TxID.
+359        		 %end;
+360        	  from work.cust_txn_profile_tmp1 target
+361        	 group by target.cust_id
+362        	;
+363        	quit;
+364        %mend;
+365        %loop_avg_txn;
+Exist asset_type : 1
+Exist TxID_type : 1
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+ASSET_TYPE=12,13 TXID_TYPE=F1,F2
+NOTE: PROC SQL 
+
+NOTE: Table WORK.CUST_TXN_PROFILE_TMP1 created, with 9 rows and 26 columns.
+NOTE: Table WORK.CUST_TXN_PROFILE created, with 6 rows and 49 columns.
+NOTE: PROC SQL statement used.
+366
+367
+368        /*客戶外匯交易資訊*/
+369        proc sql;
+370        create table remi_extension as
+371        select distinct target.sar_flag, target.alert_key, target.cust_id
+372        	 , sum(trade_amount_usd*30) as total_trade_TWD_amt
+373        	 , count(1) as total_txn_cnt
+374          from work.Train_alert_data target
+375          join work.remi 	on target.cust_id = remi.cust_id and remi.trans_date <= target.alert_date
+376         group by target.sar_flag, target.alert_key, target.cust_id
+377        ;
+378        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.REMI_EXTENSION created, with 5 rows and 5 columns.
+NOTE: PROC SQL statement used.
+379
+380
+381
+382        /* ==================== ALL ==================== */
+383
+384        %macro loop_all();
+385        	%put Exist asset_type : %symexist(asset_type);
+386        	%put Exist TxID_type : %symexist(TxID_type);
+387
+388        	proc sql;
+389        	%if not %symexist(asset_type) %then %do;
+390        	select distinct info_asset_code /*, count(1) as cnt*/
+391        	into :asset_type separated by ','
+392        	from work.dp
+393        	;
+394        	%end;
+395        	%if not %symexist(TxID_type) %then %do;
+396        	select distinct fiscTxId /*, count(1) as cnt*/
+397        	into :TxID_type separated by ','
+398        	from work.dp
+399        	;
+400        	%end;
+401        	quit;
+402        	%put &=asset_type &=TxID_type;
+403
+404
+405        	proc sql;
+406        	create table Merge_All_Data as
+407        	select distinct target.sar_flag, target.alert_key, target.alert_date
+408        		 , target.risk_rank, target.occupation_code, target.total_asset, target.AGE
+409        		 , ccba.lupay, ccba.byymm, ccba.cycam, ccba.usgam, ccba.clamt, ccba.csamt, ccba.inamt, ccba.cucsm, ccba.cucah
+410        		 , cdtx.total_amt, cdtx.country_cnt, cdtx.cur_type_cnt
+411        		 , dp.total_txn_amt, dp.total_cr_amt, dp.total_dr_amt, dp.onboarding_txn_cnt, dp.onboarding_cr_cnt, dp.onboarding_dr_cnt
+412        		 , dp.cross_txn_cnt, dp.cross_cr_cnt, dp.cross_dr_cnt, dp.ATM_txn_cnt, dp.ATM_cr_cnt, dp.ATM_dr_cnt
+413        		 , remi.total_trade_amt
+414
+415        		 , dp.cross_cr_amt, dp.cross_dr_amt, dp.ATM_cr_amt, dp.ATM_dr_amt
+416        		 , dp.cross_txn_amt, dp.ATM_txn_amt
+417
+418        		 , last_alt.before_alt_times, last_alt.before_sar_times, last_alt.min_last_alt_dt_diff
+419
+420        		 , avg_total_amt
+421        		 , avg_total_cr_amt
+422        		 , avg_total_dr_amt
+423        		 , avg_cross_amt
+424        		 , avg_cross_cr_amt
+425        		 , avg_cross_dr_amt
+426        		 , avg_ATM_amt
+427        		 , avg_ATM_cr_amt
+428        		 , avg_ATM_dr_amt
+429        		 , avg_onboarding_amt
+430        		 , avg_onboarding_cr_amt
+431        		 , avg_onboarding_dr_amt
+432
+433        		 , std_total_amt
+434        		 , std_total_cr_amt
+435        		 , std_total_dr_amt
+436        		 , std_cross_amt
+437        		 , std_cross_cr_amt
+438        		 , std_cross_dr_amt
+439        		 , std_ATM_amt
+440        		 , std_ATM_cr_amt
+441        		 , std_ATM_dr_amt
+442        		 , std_onboarding_amt
+443        		 , std_onboarding_cr_amt
+444        		 , std_onboarding_dr_amt
+445        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&asset_type.), %quote(,)))+1);
+446        		 %let the_asset = %scan(%quote(&asset_type.), &i, %quote(,));
+447        		 , asset_txn_cnt&the_asset.
+448        		 , asset_cr_cnt&the_asset.
+449        		 , asset_dr_cnt&the_asset.
+450        		 , asset_txn_amt&the_asset.
+451        		 , asset_cr_amt&the_asset.
+452        		 , asset_dr_amt&the_asset.
+453        		 %end;
+454        		 %do i = 1 %to %eval(%sysfunc(count(%quote(&TxID_type.), %quote(,)))+1);
+455        		 %let the_TxID = %scan(%quote(&TxID_type.), &i, %quote(,));
+456        		 , TxID_txn_cnt&the_TxID.
+457        		 , TxID_cr_cnt&the_TxID.
+458        		 , TxID_dr_cnt&the_TxID.
+459        		 , TxID_txn_amt&the_TxID.
+460        		 , TxID_cr_amt&the_TxID.
+461        		 , TxID_dr_amt&the_TxID.
+462        		 %end;
+463        	  from work.Train_alert_data target
+464        	  left join work.ccba_tmp as ccba	on target.alert_key = CCBA.alert_key
+465        	  left join work.cdtx_tmp as cdtx 	on target.alert_key = cdtx.alert_key
+466        	  left join work.dp_tmp as dp   	on target.alert_key = dp.alert_key
+467        	  left join work.remi_tmp as remi	on target.alert_key = remi.alert_key
+468        	  left join work.before_alert_sar as last_alt	on target.alert_key = last_alt.alert_key
+469        	  left join work.cust_txn_profile as prof on target.cust_id = prof.cust_id
+470        	order by target.alert_key
+471        	;
+472        	quit;
+473
+474        %mend;
+475        %loop_all;
+Exist asset_type : 1
+Exist TxID_type : 1
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+ASSET_TYPE=12,13 TXID_TYPE=F1,F2
+NOTE: PROC SQL 
+
+NOTE: Table WORK.MERGE_ALL_DATA created, with 7 rows and 89 columns.
+NOTE: PROC SQL statement used.
+476
