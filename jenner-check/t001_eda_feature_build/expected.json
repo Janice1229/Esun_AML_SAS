@@ -1,0 +1,19 @@
+{
+  "_captured_at": "2026-12-04T18:50:04.982841Z",
+  "_captured_run_id": "r_ddb3d5a3ed2a414280e4d23da0f1b683",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: Table WORK.MERGE_ALL_DATA created, with 7 rows and 89 columns.",
+    "ASSET_TYPE=12,13 TXID_TYPE=F1,F2",
+    "NOTE: Table WORK.TRAIN_ALERT_DATA created"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

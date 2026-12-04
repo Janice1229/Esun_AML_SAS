@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_eda_feature_build",
+  "source_file": "02_EDA_Data.sas",
+  "source_blob_sha": "3386320315837b219e9683f9348fee131042a29c",
+  "source_commit": "971be28056ecdd57d73ed71e76220064a22d5d47",
+  "notes": "02_EDA_Data.sas byte-identical as script.sas; the CSV-imported work tables (cust, target, alert_date, valid_alert, ccba, cdtx, dp, remi) are replaced by small inline-datalines mocks in autoexec.sas."
+}
